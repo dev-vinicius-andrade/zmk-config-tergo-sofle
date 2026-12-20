@@ -1,0 +1,161 @@
+<#
+.SYNOPSIS
+  Downloads a firmware .uf2 from a GitHub release and copies it to a nice!nano in bootloader mode.
+
+.DESCRIPTION
+  1. Downloads the chosen artifact from the release (latest by default) using the gh CLI.
+  2. Waits for the UF2 bootloader drive (volume label NICENANO) to appear.
+     Enter bootloader mode with the keymap's &bootloader (dongle combo / settings layer key)
+     or by double-tapping the reset button.
+  3. Copies the .uf2 to the drive. The board reboots by itself when the copy finishes.
+
+.PARAMETER Target
+  Which artifact to flash. Pick the dongle variant you use; halves and reset are the same for every layout.
+
+.PARAMETER Tag
+  Release tag. Defaults to the latest release.
+
+.PARAMETER Repo
+  GitHub repository that owns the releases.
+
+.PARAMETER Drive
+  Drive letter of the bootloader volume (e.g. E). Autodetected by label when omitted.
+
+.PARAMETER File
+  Flash a local .uf2 instead of downloading one (skips gh).
+
+.PARAMETER Loop
+  After each flash, wait for the board to leave and offer to flash the next one (useful for 3 dongles).
+
+.PARAMETER TimeoutSeconds
+  How long to wait for the bootloader drive.
+
+.EXAMPLE
+  .\scripts\flash.ps1 -Target dongle-display-abnt2
+  .\scripts\flash.ps1 -Target left
+  .\scripts\flash.ps1 -Target dongle-display-abnt2 -Loop
+  .\scripts\flash.ps1 -Target reset -Tag v2026-05-20-12
+#>
+[CmdletBinding(DefaultParameterSetName = 'Release')]
+param(
+    [Parameter(ParameterSetName = 'Release', Mandatory)]
+    [ValidateSet(
+        'dongle-display-abnt2', 'dongle-display-international',
+        'dongle-nodisplay-abnt2', 'dongle-nodisplay-international',
+        'left', 'right', 'reset')]
+    [string]$Target,
+
+    [Parameter(ParameterSetName = 'Release')]
+    [string]$Tag,
+
+    [Parameter(ParameterSetName = 'Release')]
+    [string]$Repo = 'dev-vinicius-andrade/zmk-config-tergo-sofle-test',
+
+    [Parameter(ParameterSetName = 'Local', Mandatory)]
+    [string]$File,
+
+    [string]$Drive,
+    [switch]$Loop,
+    [int]$TimeoutSeconds = 60
+)
+
+$ErrorActionPreference = 'Stop'
+
+$assetByTarget = @{
+    'dongle-display-abnt2'          = 'sofle_dongle_display_abnt2.uf2'
+    'dongle-display-international'  = 'sofle_dongle_display_international.uf2'
+    'dongle-nodisplay-abnt2'        = 'sofle_dongle_no_display_abnt2.uf2'
+    'dongle-nodisplay-international' = 'sofle_dongle_no_display_international.uf2'
+    'left'                          = 'sofle_left.uf2'
+    'right'                         = 'sofle_right.uf2'
+    'reset'                         = 'reset-firmware.uf2'
+}
+
+function Get-FirmwareFile {
+    if ($PSCmdlet.ParameterSetName -eq 'Local') {
+        if (-not (Test-Path -LiteralPath $File)) { throw "File not found: $File" }
+        return (Resolve-Path -LiteralPath $File).Path
+    }
+
+    if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
+        throw 'gh CLI not found. Install it and run "gh auth login", or pass -File with a local .uf2.'
+    }
+
+    $resolvedTag = $Tag
+    if (-not $resolvedTag) {
+        $resolvedTag = (& gh release view -R $Repo --json tagName -q .tagName).Trim()
+        if (-not $resolvedTag) { throw "No release found in $Repo." }
+    }
+
+    $asset = $assetByTarget[$Target]
+    $dir = Join-Path ([IO.Path]::GetTempPath()) "sofle-firmware\$resolvedTag"
+    $path = Join-Path $dir $asset
+
+    if (Test-Path -LiteralPath $path) {
+        Write-Host "Using cached $asset ($resolvedTag)"
+    }
+    else {
+        Write-Host "Downloading $asset ($resolvedTag) from $Repo..."
+        New-Item -ItemType Directory -Force -Path $dir | Out-Null
+        & gh release download $resolvedTag -R $Repo -p $asset -D $dir --clobber
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $path)) {
+            throw "Download failed for $asset ($resolvedTag)."
+        }
+    }
+    return $path
+}
+
+function Find-BootloaderDrive {
+    if ($Drive) {
+        $letter = $Drive.TrimEnd(':', '\').ToUpper()
+        $root = "${letter}:\"
+        if (Test-Path -LiteralPath $root) { return $root }
+        return $null
+    }
+    $vol = Get-Volume -ErrorAction SilentlyContinue |
+        Where-Object { $_.FileSystemLabel -eq 'NICENANO' -and $_.DriveLetter } |
+        Select-Object -First 1
+    if ($vol) { return "$($vol.DriveLetter):\" }
+    return $null
+}
+
+function Wait-ForDrive([bool]$Present) {
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    while ((Get-Date) -lt $deadline) {
+        $found = Find-BootloaderDrive
+        if ([bool]$found -eq $Present) { return $found }
+        Start-Sleep -Milliseconds 500
+    }
+    return $null
+}
+
+$uf2 = Get-FirmwareFile
+Write-Host "Firmware: $uf2"
+
+do {
+    # Make sure the previous board is gone, otherwise we would re-flash the same one.
+    if ((Find-BootloaderDrive) -and $Loop) {
+        Write-Host 'Waiting for the previous board to reboot...'
+        [void](Wait-ForDrive $false)
+    }
+
+    Write-Host 'Put the board in bootloader mode (dongle: bottom-row combo; half: &bootloader key on the settings layer; or double-tap reset). Waiting for NICENANO...'
+    $root = Wait-ForDrive $true
+    if (-not $root) { throw "Bootloader drive not found after $TimeoutSeconds s." }
+
+    Write-Host "Flashing to $root"
+    try {
+        Copy-Item -LiteralPath $uf2 -Destination $root -Force
+    }
+    catch {
+        # The board unmounts as soon as the copy completes; if the file is gone the flash worked.
+        if (Test-Path -LiteralPath $root) { throw }
+    }
+    Write-Host 'Done. The board reboots by itself.' -ForegroundColor Green
+
+    if ($Loop) {
+        $answer = Read-Host 'Flash another board with the same firmware? [y/N]'
+        $again = $answer -match '^(y|s)'
+    }
+    else { $again = $false }
+} while ($again)
