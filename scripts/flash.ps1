@@ -185,7 +185,10 @@ if ($PSCmdlet.ParameterSetName -eq 'Local' -and (Split-Path $File -Leaf) -like '
     throw 'reset-firmware erases bonds and any keymap edits saved with ZMK Studio. Re-run with -ConfirmReset if you really want that.'
 }
 
-if (-not $NoBackup -and $PSCmdlet.ParameterSetName -eq 'Release' -and $Target -like 'dongle-*') {
+$isDongleTarget = if ($PSCmdlet.ParameterSetName -eq 'Release') { $Target -like 'dongle-*' }
+                  else { (Split-Path $File -Leaf) -like 'sofle_dongle*' }
+
+if (-not $NoBackup -and $isDongleTarget) {
     & (Join-Path $PSScriptRoot 'backup-keymap.ps1')
 }
 
@@ -199,8 +202,7 @@ do {
         [void](Wait-ForDrive $false)
     }
 
-    $isDongle = ($PSCmdlet.ParameterSetName -eq 'Release') -and ($Target -like 'dongle-*')
-    if ($isDongle -and -not $NoTouch -and -not (Find-BootloaderDrive)) {
+    if ($isDongleTarget -and -not $NoTouch -and -not (Find-BootloaderDrive)) {
         [void](Invoke-BootloaderTouch)
     }
 

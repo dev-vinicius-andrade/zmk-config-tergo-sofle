@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guia de flash — Tergo Sofle</title>
+<style>
+  :root {
+    --bg: #f6f6f4; --card: #ffffff; --ink: #1b1d1f; --muted: #6a6f75; --line: #dcdcd6;
+    --accent: #2f6fed; --ok: #1f8a4c; --warn: #b26a00; --bad: #c0392b; --chip: #eceee9;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #15171a; --card: #1e2125; --ink: #ecedee; --muted: #9aa0a6; --line: #333840;
+            --accent: #6b9bff; --ok: #4cc380; --warn: #e0a040; --bad: #ef7466; --chip: #2a2e34; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 28px 18px 80px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 0 0 10px; }
+  p { margin: 6px 0; }
+  .sub { color: var(--muted); margin-bottom: 18px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+          padding: 16px 18px; margin: 14px 0; }
+  .card.done { border-color: var(--ok); }
+  .step { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px;
+          border-radius: 50%; background: var(--accent); color: #fff; font-size: 13px; margin-right: 8px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+  button, .btn { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line);
+                 background: var(--chip); color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  select, input[type=file] { font: inherit; padding: 6px; border-radius: 8px; border: 1px solid var(--line);
+                              background: var(--card); color: var(--ink); max-width: 100%; }
+  label { margin-right: 14px; }
+  code, kbd { font-family: ui-monospace, Consolas, monospace; font-size: 13px; background: var(--chip);
+              padding: 1px 6px; border-radius: 5px; }
+  .note { border-left: 3px solid var(--line); padding: 4px 12px; color: var(--muted); margin: 8px 0; }
+  .warn { border-left-color: var(--warn); color: var(--ink); }
+  .danger { border-left-color: var(--bad); color: var(--ink); }
+  .ok { color: var(--ok); } .bad { color: var(--bad); } .muted { color: var(--muted); }
+  details { margin: 8px 0; } summary { cursor: pointer; font-weight: 600; }
+  ol, ul { margin: 6px 0 6px 22px; padding: 0; }
+  li { margin: 4px 0; }
+  #log { white-space: pre-wrap; font: 13px/1.5 ui-monospace, Consolas, monospace; background: var(--chip);
+         border-radius: 8px; padding: 10px; min-height: 40px; }
+  .tabs button[aria-pressed=true] { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .badge { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 99px; background: var(--chip);
+           margin-left: 6px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Guia de flash — Tergo Sofle</h1>
+  <p class="sub">Abra este arquivo no <b>Chrome ou Edge</b> (precisam de Web Serial e acesso a pastas).
+     Nada é enviado a servidor nenhum: o arquivo <code>.uf2</code> vai direto do seu PC para a placa.</p>
+
+  <section class="card" id="env">
+    <h2>Antes de começar</h2>
+    <ul>
+      <li>Rode o backup do keymap: <code>.\scripts\backup-keymap.ps1</code> (o <code>flash.ps1</code> já faz isso para dongles).</li>
+      <li>Use sempre a <b>mesma variante</b> que já está instalada (ABNT2 ou internacional, com ou sem display).</li>
+      <li><b>Ordem recomendada:</b> receptor (dongle) → metade esquerda → metade direita.
+          Grave as três partes, assim ficam sincronizadas.</li>
+      <li><b>Não use o <code>reset-firmware</code></b> numa atualização normal: ele apaga os pareamentos.</li>
+    </ul>
+    <div class="note warn">A própria Tergo avisa que atualizar o firmware <b>pode apagar alterações feitas no ZMK Studio</b>.
+      O keymap do repositório está salvo pelo backup; ajustes feitos só no Studio não têm como ser copiados.</div>
+    <p id="support" class="muted"></p>
+  </section>
+
+  <section class="card" id="s1">
+    <h2><span class="step">1</span>O que você vai gravar?</h2>
+    <div class="row tabs" id="targets">
+      <button data-t="dongle" aria-pressed="true">Receptor (dongle)</button>
+      <button data-t="left" aria-pressed="false">Metade esquerda</button>
+      <button data-t="right" aria-pressed="false">Metade direita</button>
+    </div>
+    <div id="variant" class="row">
+      <label>Layout
+        <select id="layout"><option value="abnt2">ABNT2</option><option value="international">Internacional (ANSI)</option></select></label>
+      <label>Tela
+        <select id="display"><option value="display">Com display</option><option value="no_display">Sem display</option></select></label>
+    </div>
+    <p class="muted" id="progress"></p>
+  </section>
+
+  <section class="card" id="s2">
+    <h2><span class="step">2</span>Firmware</h2>
+    <div class="row">
+      <button id="btnRelease">Baixar o último release do GitHub</button>
+      <span class="muted">ou</span>
+      <input type="file" id="file" accept=".uf2">
+    </div>
+    <p id="fwInfo" class="muted">Nenhum arquivo carregado.</p>
+    <div class="note">Para testar uma correção que ainda não virou release, baixe os artefatos do build
+      (<code>gh run download &lt;id&gt; -n firmware</code>) e escolha o arquivo aqui.</div>
+  </section>
+
+  <section class="card" id="s3">
+    <h2><span class="step">3</span>Colocar em modo de gravação (bootloader)</h2>
+    <div id="bootDongle">
+      <p><b>Receptor</b> conectado ao PC por USB. Escolha um método:</p>
+      <ol>
+        <li><b>Pelo navegador (automático)</b> — funciona se o receptor já roda um firmware com o módulo de touch.
+          <div class="row"><button id="btnTouch">Enviar comando pela USB (1200 baud)</button></div>
+          <span id="touchMsg" class="muted"></span></li>
+        <li><b>Pelas teclas</b> — com o teclado ligado, aperte <b>ao mesmo tempo</b> as 4 teclas de baixo (fileira dos polegares):
+          as <b>2 primeiras da esquerda</b> e as <b>2 últimas da direita</b>. Tem que ser bem junto (janela de 30 ms).</li>
+        <li><b>Físico</b> — ache o furo pequeno embaixo do receptor e, com o clipe que veio no kit, encoste
+          <b>2 vezes rápido</b> no contato metálico dentro dele.</li>
+      </ol>
+    </div>
+    <div id="bootHalf" hidden>
+      <p><b>Metade <span id="halfName"></span></b>. A metade precisa estar ligada e <b>conectada ao receptor</b> para o atalho funcionar.</p>
+      <ol>
+        <li><b>Pelas teclas (sem abrir nada)</b>:
+          <ul>
+            <li>ligue um cabo USB-C do PC na entrada superior da metade;</li>
+            <li>segure a tecla da <b>camada de Ajustes</b> (<code>&amp;mo ADJUST</code> — pelo seu keymap é o clique do encoder da <b>direita</b>);</li>
+            <li>aperte a tecla do <b>canto inferior <span id="cornerSide"></span></b> (<code>&amp;bootloader</code>).</li>
+          </ul></li>
+        <li><b>Físico</b> (se a metade perdeu a conexão com o receptor, o atalho <u>não funciona</u>): desparafuse a tampa superior,
+          cabo USB-C conectado, e aperte <b>2 vezes rápido</b> o botãozinho abaixo da chave liga/desliga.
+          Às vezes 1 toque só já basta; espere 1–2 s.</li>
+      </ol>
+    </div>
+    <p class="muted">Quando der certo, aparece uma unidade chamada <code>NICENANO</code> no computador.</p>
+  </section>
+
+  <section class="card" id="s4">
+    <h2><span class="step">4</span>Gravar</h2>
+    <div class="row">
+      <button class="primary" id="btnFlash" disabled>Escolher a unidade NICENANO e gravar</button>
+      <button id="btnSave" disabled>Baixar o .uf2 (arrastar à mão)</button>
+    </div>
+    <p class="muted" id="flashMsg"></p>
+    <div class="note">A pasta fecha sozinha ao terminar. Um erro de "falha na transferência" do Windows é normal.
+      Se o Chrome recusar a unidade, use <b>Baixar o .uf2</b> e arraste o arquivo para a pasta <code>NICENANO</code>.</div>
+  </section>
+
+  <section class="card" id="s5">
+    <h2><span class="step">5</span>Conferir</h2>
+    <ul id="checks"></ul>
+    <div class="row"><button id="btnDone">Marcar esta parte como gravada</button></div>
+  </section>
+
+  <section class="card">
+    <h2>Diário de quedas</h2>
+    <p class="muted">Para saber se a correção funcionou: anote cada queda.</p>
+    <div class="row">
+      <select id="dropHalf"><option>meia direita</option><option>meia esquerda</option><option>as duas</option></select>
+      <select id="dropFix"><option>voltou sozinha</option><option>desliguei/liguei a metade</option>
+        <option>tirei o dongle da USB</option><option>reiniciei tudo</option></select>
+      <button id="btnDrop">Registrar queda agora</button>
+      <button id="btnCopy">Copiar diário</button>
+    </div>
+    <div id="log"></div>
+  </section>
+</main>
+
+<script>
+const REPO = 'dev-vinicius-andrade/zmk-config-tergo-sofle-test';
+const $ = id => document.getElementById(id);
+const st = { target: 'dongle', bytes: null, name: '' };
+const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+                set: (k, v) => localStorage.setItem(k, JSON.stringify(v)) };
+
+const hasSerial = 'serial' in navigator, hasFS = 'showDirectoryPicker' in window;
+$('support').textContent =
+  `Web Serial: ${hasSerial ? 'ok' : 'indisponível'} · Acesso a pastas: ${hasFS ? 'ok' : 'indisponível'}` +
+  (hasSerial && hasFS ? '' : ' — nesse caso use os passos manuais e o botão de baixar o .uf2.');
+$('btnTouch').disabled = !hasSerial; $('btnFlash').disabled = true;
+
+function expectedName() {
+  if (st.target === 'left') return 'sofle_left.uf2';
+  if (st.target === 'right') return 'sofle_right.uf2';
+  return `sofle_dongle_${$('display').value}_${$('layout').value}.uf2`;
+}
+
+function renderTarget() {
+  document.querySelectorAll('#targets button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === st.target));
+  const isD = st.target === 'dongle';
+  $('variant').hidden = !isD; $('bootDongle').hidden = !isD; $('bootHalf').hidden = isD;
+  $('halfName').textContent = st.target === 'left' ? 'esquerda' : 'direita';
+  $('cornerSide').textContent = st.target === 'left' ? 'esquerdo (Boot Left)' : 'direito (Boot Right)';
+  const done = store.get('done', {});
+  $('s5').classList.toggle('done', !!done[st.target]);
+  $('progress').textContent = 'Gravados nesta sessão: ' +
+    ['dongle', 'left', 'right'].map(t => (done[t] ? '✔ ' : '· ') + ({dongle:'receptor', left:'esquerda', right:'direita'})[t]).join('   ');
+  const checks = isD
+    ? ['O teclado voltou a digitar em até alguns segundos.', 'O layout está como antes (teste algumas teclas e camadas).',
+       'As duas metades aparecem conectadas na tela do receptor.']
+    : ['A metade reconectou ao receptor sozinha (se não, desligue e ligue a metade).', 'As teclas dessa metade respondem.',
+       'Teste: desligue a metade, espere 30 s, ligue — ela deve voltar em poucos segundos.'];
+  $('checks').innerHTML = checks.map(c => `<li>${c}</li>`).join('');
+  if (st.bytes) checkFileName();
+  updateButtons();
+}
+
+function updateButtons() {
+  $('btnFlash').disabled = !(st.bytes && hasFS);
+  $('btnSave').disabled = !st.bytes;
+}
+
+function checkFileName() {
+  const want = expectedName();
+  const ok = st.name === want;
+  $('fwInfo').innerHTML = `Carregado: <code>${st.name}</code> (${(st.bytes.length / 1024).toFixed(0)} KB) ` +
+    (ok ? '<span class="ok">✔ corresponde ao que você escolheu</span>'
+        : `<span class="bad">✖ esperado <code>${want}</code> — confira antes de gravar</span>`);
+}
+
+function setBytes(buf, name) {
+  const b = new Uint8Array(buf);
+  // UF2 blocks are 512 bytes and start with the magic "UF2\n" (0x0A324655).
+  const magic = b.length >= 512 && b[0] === 0x55 && b[1] === 0x46 && b[2] === 0x32 && b[3] === 0x0a;
+  if (!magic || b.length % 512) { $('fwInfo').innerHTML = '<span class="bad">Esse arquivo não parece um .uf2 válido.</span>'; st.bytes = null; updateButtons(); return; }
+  st.bytes = b; st.name = name; checkFileName(); updateButtons();
+}
+
+$('targets').addEventListener('click', e => { if (e.target.dataset.t) { st.target = e.target.dataset.t; renderTarget(); } });
+['layout', 'display'].forEach(id => $(id).addEventListener('change', () => st.bytes && checkFileName()));
+$('file').addEventListener('change', async e => { const f = e.target.files[0]; if (f) setBytes(await f.arrayBuffer(), f.name); });
+
+$('btnRelease').addEventListener('click', async () => {
+  const name = expectedName();
+  $('fwInfo').textContent = 'Buscando o último release…';
+  try {
+    const rel = await (await fetch(`https://api.github.com/repos/${REPO}/releases/latest`)).json();
+    const asset = (rel.assets || []).find(a => a.name === name);
+    if (!asset) throw new Error(`o release ${rel.tag_name || '?'} não tem ${name}`);
+    const res = await fetch(asset.browser_download_url);
+    if (!res.ok) throw new Error('download recusado (' + res.status + ')');
+    setBytes(await res.arrayBuffer(), name);
+    $('fwInfo').innerHTML += ` — release <code>${rel.tag_name}</code>`;
+  } catch (err) {
+    $('fwInfo').innerHTML = `<span class="bad">Não consegui baixar (${err.message}).</span> Baixe o arquivo na página de releases e escolha-o aqui.`;
+  }
+});
+
+$('btnTouch').addEventListener('click', async () => {
+  const msg = $('touchMsg');
+  try {
+    const port = await navigator.serial.requestPort({ filters: [{ usbVendorId: 0x1d50, usbProductId: 0x615e }] });
+    await port.open({ baudRate: 1200 });
+    await new Promise(r => setTimeout(r, 900));   // the firmware polls the line coding every ~200 ms
+    try { await port.close(); } catch {}
+    msg.innerHTML = 'Comando enviado. Se a unidade <code>NICENANO</code> aparecer, siga para o passo 4. ' +
+                    'Se nada acontecer, esse firmware ainda não tem o módulo: use as teclas ou o método físico.';
+  } catch (err) {
+    msg.innerHTML = `<span class="bad">${err.name === 'NotFoundError' ? 'Nenhuma porta escolhida.' : err.message}</span>`;
+  }
+});
+
+$('btnFlash').addEventListener('click', async () => {
+  const msg = $('flashMsg');
+  try {
+    const dir = await window.showDirectoryPicker({ mode: 'readwrite' });
+    // Safety check: only write to a UF2 bootloader volume.
+    let info = '';
+    try { info = await (await (await dir.getFileHandle('INFO_UF2.TXT')).getFile()).text(); }
+    catch { throw new Error('essa pasta não tem INFO_UF2.TXT — não parece ser a unidade NICENANO. Nada foi gravado.'); }
+    if (!/nice|nrf52|uf2/i.test(info)) throw new Error('INFO_UF2.TXT inesperado. Nada foi gravado.');
+    msg.textContent = 'Gravando ' + st.name + '…';
+    const fh = await dir.getFileHandle(st.name, { create: true });
+    const w = await fh.createWritable();
+    await w.write(st.bytes);
+    await w.close();
+    msg.innerHTML = '<span class="ok">Gravado.</span> Espere a unidade fechar sozinha e siga para o passo 5.';
+  } catch (err) {
+    // The board reboots as soon as the last block lands, so the volume can vanish mid-close.
+    const gone = /not found|no longer|state|NotReadable|InvalidState/i.test(err.name + ' ' + err.message);
+    msg.innerHTML = gone
+      ? '<span class="ok">A unidade sumiu no fim da cópia — é o esperado.</span> Confira no passo 5.'
+      : `<span class="bad">${err.message}</span> Use <b>Baixar o .uf2</b> e arraste para a pasta NICENANO.`;
+  }
+});
+
+$('btnSave').addEventListener('click', () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([st.bytes], { type: 'application/octet-stream' }));
+  a.download = st.name; a.click(); URL.revokeObjectURL(a.href);
+});
+
+$('btnDone').addEventListener('click', () => {
+  const done = store.get('done', {}); done[st.target] = true; store.set('done', done); renderTarget();
+});
+
+function renderLog() {
+  const items = store.get('drops', []);
+  $('log').textContent = items.length ? items.map(d => `${d.when} — ${d.half} — ${d.fix}`).join('\n')
+                                      : 'Nenhuma queda registrada.';
+}
+$('btnDrop').addEventListener('click', () => {
+  const items = store.get('drops', []);
+  items.push({ when: new Date().toLocaleString('pt-BR'), half: $('dropHalf').value, fix: $('dropFix').value });
+  store.set('drops', items); renderLog();
+});
+$('btnCopy').addEventListener('click', () => navigator.clipboard.writeText($('log').textContent));
+
+renderTarget(); renderLog();
+</script>
+</body>
+</html>
