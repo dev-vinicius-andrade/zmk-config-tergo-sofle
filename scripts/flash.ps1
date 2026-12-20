@@ -24,6 +24,12 @@
 .PARAMETER File
   Flash a local .uf2 instead of downloading one (skips gh).
 
+.PARAMETER Port
+  Serial port of the dongle (e.g. COM5) used for the 1200 baud bootloader touch. Autodetected when omitted.
+
+.PARAMETER NoTouch
+  Do not try the 1200 baud touch; wait for the bootloader drive only.
+
 .PARAMETER Loop
   After each flash, wait for the board to leave and offer to flash the next one (useful for 3 dongles).
 
@@ -55,6 +61,8 @@ param(
     [string]$File,
 
     [string]$Drive,
+    [string]$Port,
+    [switch]$NoTouch,
     [switch]$Loop,
     [int]$TimeoutSeconds = 60
 )
@@ -119,6 +127,38 @@ function Find-BootloaderDrive {
     return $null
 }
 
+# Reboots a running dongle into the UF2 bootloader by opening its USB serial port at 1200 baud.
+# Needs a firmware built with CONFIG_ZMK_USB_BOOTLOADER_TOUCH=y; otherwise nothing happens.
+function Find-DonglePort {
+    if ($Port) { return $Port }
+    # ZMK's default USB IDs (1d50:615e). Adjust if your firmware overrides them.
+    $dev = Get-CimInstance Win32_PnPEntity -ErrorAction SilentlyContinue |
+        Where-Object { $_.PNPDeviceID -like 'USB\VID_1D50&PID_615E*' -and $_.Name -match '\((COM\d+)\)' } |
+        Select-Object -First 1
+    if ($dev -and $dev.Name -match '\((COM\d+)\)') { return $Matches[1] }
+    return $null
+}
+
+function Invoke-BootloaderTouch {
+    $com = Find-DonglePort
+    if (-not $com) {
+        Write-Host 'No dongle serial port found for the 1200 baud touch.'
+        return $false
+    }
+    Write-Host "Touching $com at 1200 baud to enter the bootloader..."
+    try {
+        $sp = New-Object System.IO.Ports.SerialPort $com, 1200
+        $sp.Open()
+        Start-Sleep -Milliseconds 800   # firmware polls the line coding every ~200 ms
+        $sp.Close()
+        return $true
+    }
+    catch {
+        Write-Warning "Touch failed on ${com}: $($_.Exception.Message)"
+        return $false
+    }
+}
+
 function Wait-ForDrive([bool]$Present) {
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
     while ((Get-Date) -lt $deadline) {
@@ -137,6 +177,11 @@ do {
     if ((Find-BootloaderDrive) -and $Loop) {
         Write-Host 'Waiting for the previous board to reboot...'
         [void](Wait-ForDrive $false)
+    }
+
+    $isDongle = ($PSCmdlet.ParameterSetName -eq 'Release') -and ($Target -like 'dongle-*')
+    if ($isDongle -and -not $NoTouch -and -not (Find-BootloaderDrive)) {
+        [void](Invoke-BootloaderTouch)
     }
 
     Write-Host 'Put the board in bootloader mode (dongle: bottom-row combo; half: &bootloader key on the settings layer; or double-tap reset). Waiting for NICENANO...'
