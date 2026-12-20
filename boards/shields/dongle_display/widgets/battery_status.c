@@ -64,6 +64,15 @@ static void draw_battery(lv_obj_t *canvas, uint8_t level, bool usb_present) {
     }
 }
 
+static char battery_source_name(uint8_t source) {
+#if IS_ENABLED(CONFIG_ZMK_DONGLE_DISPLAY_DONGLE_BATTERY)
+    if (source == 0) {
+        return 'D';
+    }
+#endif
+    return source - SOURCE_OFFSET == 0 ? 'L' : 'R';
+}
+
 static void set_battery_symbol(lv_obj_t *widget, struct battery_state state) {
     if (state.source >= ZMK_SPLIT_BLE_PERIPHERAL_COUNT + SOURCE_OFFSET) {
         return;
@@ -73,14 +82,15 @@ static void set_battery_symbol(lv_obj_t *widget, struct battery_state state) {
     lv_obj_t *label = lv_obj_get_child(widget, state.source * 2 + 1);
 
     draw_battery(symbol, state.level, state.usb_present);
-    lv_label_set_text_fmt(label, "%4u%%", state.level);
-    
+    const char name = battery_source_name(state.source);
+
     if (state.level > 0 || state.usb_present) {
+        lv_label_set_text_fmt(label, "%c%4u%%", name, state.level);
         lv_obj_clear_flag(symbol, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_clear_flag(label, LV_OBJ_FLAG_HIDDEN);
     } else {
+        // A level of 0 is what the central reports when the peripheral is gone.
+        lv_label_set_text_fmt(label, "%c  OFF", name);
         lv_obj_add_flag(symbol, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_add_flag(label, LV_OBJ_FLAG_HIDDEN);
     }
 }
 
@@ -146,7 +156,7 @@ int zmk_widget_dongle_battery_status_init(struct zmk_widget_dongle_battery_statu
         lv_obj_align(battery_label, LV_ALIGN_TOP_RIGHT, -7, i * 10);
 
         lv_obj_add_flag(image_canvas, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_add_flag(battery_label, LV_OBJ_FLAG_HIDDEN);
+        lv_label_set_text_fmt(battery_label, "%c  --", battery_source_name(i));
     }
 
     sys_slist_append(&widgets, &widget->node);
