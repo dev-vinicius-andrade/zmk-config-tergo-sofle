@@ -107,16 +107,14 @@
   <section class="card wiz" id="s2">
     <h2><span class="step">2</span>Firmware</h2>
     <div class="row">
-      <button id="btnRelease">Baixar o último release do GitHub <span class="badge">sem a correção nova</span></button>
+      <button id="btnRelease">Baixar o último release do GitHub</button>
       <span class="muted">ou</span>
       <input type="file" id="file" accept=".uf2">
     </div>
     <p id="fwInfo" class="muted">Nenhum arquivo carregado.</p>
-    <p class="muted">Para testar a correção do BLE, escolha o arquivo em <code>C:\Users\&lt;você&gt;\sofle-fix-50593814204</code>
-      com o nome mostrado em <b>"esperado"</b> abaixo (muda conforme a parte e a variante).</p>
+    <p class="muted">O último release já traz a correção do BLE e a tela nova do receptor. O botão acima baixa o arquivo certo para a parte e a variante escolhidas.</p>
     <p id="wantName"></p>
-    <div class="note">Para testar uma correção que ainda não virou release, baixe os artefatos do build
-      (<code>gh run download &lt;id&gt; -n firmware</code>) e escolha o arquivo aqui.</div>
+    <div class="note">Se você já tem o <code>.uf2</code> no PC (por exemplo, baixado do release), use o seletor de arquivo. A página confere o nome esperado.</div>
   </section>
 
   <section class="card wiz" id="s3">
@@ -306,10 +304,16 @@ $('btnRelease').addEventListener('click', async () => {
   const name = expectedName();
   $('fwInfo').textContent = 'Buscando o último release…';
   try {
+    // 1) a copy served next to the page (./fw/<name>), when the page is opened over http
+    if (location.protocol.startsWith('http')) {
+      const local = await fetch('fw/' + name).catch(() => null);
+      if (local && local.ok) { setBytes(await local.arrayBuffer(), name); $('fwInfo').innerHTML += ' — cópia local'; return; }
+    }
     const rel = await (await fetch(`https://api.github.com/repos/${REPO}/releases/latest`)).json();
     const asset = (rel.assets || []).find(a => a.name === name);
     if (!asset) throw new Error(`o release ${rel.tag_name || '?'} não tem ${name}`);
-    const res = await fetch(asset.browser_download_url);
+    // browser_download_url has no CORS headers; the API asset endpoint does.
+    const res = await fetch(asset.url, { headers: { Accept: 'application/octet-stream' } });
     if (!res.ok) throw new Error('download recusado (' + res.status + ')');
     setBytes(await res.arrayBuffer(), name);
     $('fwInfo').innerHTML += ` — release <code>${rel.tag_name}</code>`;
