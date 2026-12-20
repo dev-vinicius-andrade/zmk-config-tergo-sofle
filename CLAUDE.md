@@ -31,3 +31,9 @@ Implemented in the fork's `app/src/split/bluetooth/peripheral.c`: the peripheral
 
 - The `scripts/` folder is currently empty.
 - If the halves stop connecting after a firmware change, the documented recovery is the full reset-and-repair flow in `README.en.md`.
+
+## Keep the layout stable across deploys
+
+- Firmware and BLE fixes must not touch `config/sofle.keymap`. Check with `git diff <last-deployed-commit> HEAD -- config/sofle.keymap` before pushing to `master`.
+- Always flash the same layout variant that is already on the dongle (`abnt2` vs `international`, with or without display).
+- A normal `.uf2` flash keeps the settings partition (bonds and keymap edits made with ZMK Studio). `reset-firmware` wipes both, so `flash.ps1` requires `-ConfirmReset` for it. Never run it unasked.

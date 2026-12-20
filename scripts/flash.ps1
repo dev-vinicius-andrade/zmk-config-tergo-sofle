@@ -27,6 +27,13 @@
 .PARAMETER Port
   Serial port of the dongle (e.g. COM5) used for the 1200 baud bootloader touch. Autodetected when omitted.
 
+.PARAMETER NoBackup
+  Skip the keymap backup (scripts/backup-keymap.ps1) that runs before flashing a dongle.
+
+.PARAMETER ConfirmReset
+  Required to flash the reset firmware. It wipes the settings partition: bonds AND any keymap
+  edits made with ZMK Studio. A normal firmware flash keeps both.
+
 .PARAMETER NoTouch
   Do not try the 1200 baud touch; wait for the bootloader drive only.
 
@@ -63,6 +70,8 @@ param(
     [string]$Drive,
     [string]$Port,
     [switch]$NoTouch,
+    [switch]$ConfirmReset,
+    [switch]$NoBackup,
     [switch]$Loop,
     [int]$TimeoutSeconds = 60
 )
@@ -167,6 +176,17 @@ function Wait-ForDrive([bool]$Present) {
         Start-Sleep -Milliseconds 500
     }
     return $null
+}
+
+if ($PSCmdlet.ParameterSetName -eq 'Release' -and $Target -eq 'reset' -and -not $ConfirmReset) {
+    throw 'reset-firmware erases bonds and any keymap edits saved with ZMK Studio. Re-run with -ConfirmReset if you really want that.'
+}
+if ($PSCmdlet.ParameterSetName -eq 'Local' -and (Split-Path $File -Leaf) -like 'reset-firmware*' -and -not $ConfirmReset) {
+    throw 'reset-firmware erases bonds and any keymap edits saved with ZMK Studio. Re-run with -ConfirmReset if you really want that.'
+}
+
+if (-not $NoBackup -and $PSCmdlet.ParameterSetName -eq 'Release' -and $Target -like 'dongle-*') {
+    & (Join-Path $PSScriptRoot 'backup-keymap.ps1')
 }
 
 $uf2 = Get-FirmwareFile
