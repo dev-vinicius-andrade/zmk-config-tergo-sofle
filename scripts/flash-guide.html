@@ -48,6 +48,22 @@
   .tabs button[aria-pressed=true] { background: var(--accent); color: #fff; border-color: var(--accent); }
   .badge { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 99px; background: var(--chip);
            margin-left: 6px; }
+  [hidden] { display: none !important; }
+  .wiz { display: none; } .wiz.on { display: block; }
+  #bar { display: flex; gap: 6px; margin: 4px 0 6px; }
+  #bar i { flex: 1; height: 6px; border-radius: 99px; background: var(--line); }
+  #bar i.on { background: var(--accent); } #bar i.cur { background: var(--accent); opacity: .55; }
+  #where { color: var(--muted); font-size: 13px; margin-bottom: 4px; }
+  #nav { display: flex; justify-content: space-between; gap: 8px; margin-top: 14px; }
+  #nav button { min-width: 110px; }
+  #kbDraw { margin: 10px 0; text-align: center; }
+  #kbDraw svg { max-width: 100%; height: auto; }
+  #kbDraw .k { fill: var(--chip); stroke: var(--line); stroke-width: 1; }
+  #kbDraw .a { fill: var(--accent); stroke: var(--accent); }
+  #kbDraw .w { fill: var(--warn); stroke: var(--warn); }
+  #kbDraw .r { fill: var(--bad); stroke: var(--bad); }
+  #kbDraw text { fill: var(--ink); font: 11px system-ui, sans-serif; }
+  #kbDraw .legend { font-size: 12px; }
 </style>
 </head>
 <body>
@@ -56,7 +72,9 @@
   <p class="sub">Abra este arquivo no <b>Chrome ou Edge</b> (precisam de Web Serial e acesso a pastas).
      Nada é enviado a servidor nenhum: o arquivo <code>.uf2</code> vai direto do seu PC para a placa.</p>
 
-  <section class="card" id="env">
+  <div id="bar"></div><div id="where"></div>
+
+  <section class="card wiz" id="env">
     <h2>Antes de começar</h2>
     <ul>
       <li>Rode o backup do keymap: <code>.\scripts\backup-keymap.ps1</code> (o <code>flash.ps1</code> já faz isso para dongles).</li>
@@ -70,7 +88,7 @@
     <p id="support" class="muted"></p>
   </section>
 
-  <section class="card" id="s1">
+  <section class="card wiz" id="s1">
     <h2><span class="step">1</span>O que você vai gravar?</h2>
     <div class="row tabs" id="targets">
       <button data-t="dongle" aria-pressed="true">Receptor (dongle)</button>
@@ -86,20 +104,24 @@
     <p class="muted" id="progress"></p>
   </section>
 
-  <section class="card" id="s2">
+  <section class="card wiz" id="s2">
     <h2><span class="step">2</span>Firmware</h2>
     <div class="row">
-      <button id="btnRelease">Baixar o último release do GitHub</button>
+      <button id="btnRelease">Baixar o último release do GitHub <span class="badge">sem a correção nova</span></button>
       <span class="muted">ou</span>
       <input type="file" id="file" accept=".uf2">
     </div>
     <p id="fwInfo" class="muted">Nenhum arquivo carregado.</p>
+    <p class="muted">Para testar a correção do BLE, escolha o arquivo em <code>C:\Users\&lt;você&gt;\sofle-fix-50593814204</code>
+      com o nome mostrado em <b>"esperado"</b> abaixo (muda conforme a parte e a variante).</p>
+    <p id="wantName"></p>
     <div class="note">Para testar uma correção que ainda não virou release, baixe os artefatos do build
       (<code>gh run download &lt;id&gt; -n firmware</code>) e escolha o arquivo aqui.</div>
   </section>
 
-  <section class="card" id="s3">
+  <section class="card wiz" id="s3">
     <h2><span class="step">3</span>Colocar em modo de gravação (bootloader)</h2>
+    <div id="kbDraw"></div>
     <div id="bootDongle">
       <p><b>Receptor</b> conectado ao PC por USB. Escolha um método:</p>
       <ol>
@@ -109,7 +131,8 @@
         <li><b>Pelas teclas</b> — com o teclado ligado, aperte <b>ao mesmo tempo</b> as 4 teclas de baixo (fileira dos polegares):
           as <b>2 primeiras da esquerda</b> e as <b>2 últimas da direita</b>. Tem que ser bem junto (janela de 30 ms).</li>
         <li><b>Físico</b> — ache o furo pequeno embaixo do receptor e, com o clipe que veio no kit, encoste
-          <b>2 vezes rápido</b> no contato metálico dentro dele.</li>
+          <b>2 vezes rápido</b> no contato metálico dentro dele (duplo toque, intervalo bem curto, como um duplo clique).
+          Se não entrar, repita mais rápido. É o mesmo duplo toque do botão reset da nice!nano.</li>
       </ol>
     </div>
     <div id="bootHalf" hidden>
@@ -129,7 +152,7 @@
     <p class="muted">Quando der certo, aparece uma unidade chamada <code>NICENANO</code> no computador.</p>
   </section>
 
-  <section class="card" id="s4">
+  <section class="card wiz" id="s4">
     <h2><span class="step">4</span>Gravar</h2>
     <div class="row">
       <button class="primary" id="btnFlash" disabled>Escolher a unidade NICENANO e gravar</button>
@@ -140,13 +163,13 @@
       Se o Chrome recusar a unidade, use <b>Baixar o .uf2</b> e arraste o arquivo para a pasta <code>NICENANO</code>.</div>
   </section>
 
-  <section class="card" id="s5">
+  <section class="card wiz" id="s5">
     <h2><span class="step">5</span>Conferir</h2>
     <ul id="checks"></ul>
     <div class="row"><button id="btnDone">Marcar esta parte como gravada</button></div>
   </section>
 
-  <section class="card">
+  <section class="card wiz" id="diary">
     <h2>Diário de quedas</h2>
     <p class="muted">Para saber se a correção funcionou: anote cada queda.</p>
     <div class="row">
@@ -158,6 +181,13 @@
     </div>
     <div id="log"></div>
   </section>
+  <div id="nav">
+    <button id="btnBack">← Voltar</button>
+    <button id="btnNext" class="primary">Próximo →</button>
+  </div>
+  <div class="row" id="again" hidden>
+    <button id="btnAgain" class="primary">Gravar outra parte</button>
+  </div>
 </main>
 
 <script>
@@ -179,7 +209,52 @@ function expectedName() {
   return `sofle_dongle_${$('display').value}_${$('layout').value}.uf2`;
 }
 
+
+function drawKb() {
+  const K = 34, G = 4, P = K + G, GAP = 86;
+  const half = (x0, mirror) => {
+    // 6 columns x 4 rows, plus the thumb row. Returns [{x,y,id}] with ids for highlighting.
+    const keys = [];
+    const col = c => mirror ? x0 + (5 - c) * P : x0 + c * P;
+    const stagger = [14, 6, 0, 4, 8, 10];            // column stagger (px), roughly Sofle-like
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 6; c++)
+      keys.push({ x: col(c), y: 20 + r * P + stagger[c] * 0.5, id: `r${r}c${c}${mirror ? 'R' : 'L'}` });
+    const tx = mirror ? [x0, x0 + P, x0 + 2 * P, x0 + 3 * P, x0 + 4 * P] : [x0 + 1 * P, x0 + 2 * P, x0 + 3 * P, x0 + 4 * P, x0 + 5 * P];
+    for (let i = 0; i < 5; i++) keys.push({ x: tx[i] - (mirror ? 0 : 0), y: 20 + 4 * P + 18 + (i > 2 ? (i - 2) * 3 : 0), id: `t${i}${mirror ? 'R' : 'L'}` });
+    return keys;
+  };
+  const L = half(10, false), R = half(10 + 6 * P + GAP, true);
+  const enc = (x, y, id) => ({ x, y, id, circle: true });
+  const encL = enc(10 + 6 * P + 6, 20 + 3 * P + 4 + 14, 'encL'), encR = enc(10 + 6 * P + GAP - K - 6, 20 + 3 * P + 4 + 14, 'encR');
+  let cls = {}, legend = [];
+  if (st.target === 'dongle') {
+    // combo positions 50 51 58 59 = two leftmost thumb keys (left) and two rightmost (right)
+    ['t0L', 't1L', 't3R', 't4R'].forEach(i => cls[i] = 'a');
+    legend = [['a', 'Aperte estas 4 ao mesmo tempo']];
+  } else {
+    cls['encR'] = 'w';
+    const corner = st.target === 'left' ? 'r3c0L' : 'r3c0R';
+    cls[corner] = 'r';
+    legend = [['w', '1º: segure o clique do encoder direito (camada Ajustes)'],
+              ['r', `2º: aperte o canto inferior ${st.target === 'left' ? 'esquerdo' : 'direito'} (Bootloader)`]];
+  }
+  const rect = k => k.circle
+    ? `<circle cx="${k.x + K / 2}" cy="${k.y + K / 2}" r="${K / 2 - 1}" class="k ${cls[k.id] || ''}"/>`
+    : `<rect x="${k.x}" y="${k.y}" width="${K}" height="${K}" rx="5" class="k ${cls[k.id] || ''}"/>`;
+  const width = 10 + 12 * P + GAP + 10, height = 20 + 5 * P + 70;
+  const lg = legend.map(([c, t], i) =>
+    `<rect x="10" y="${height - 36 + i * 18}" width="12" height="12" rx="3" class="k ${c}"/>` +
+    `<text x="28" y="${height - 26 + i * 18}" class="legend">${t}</text>`).join('');
+  $('kbDraw').innerHTML = `<svg viewBox="0 0 ${width} ${height}" width="${width}" role="img" aria-label="Diagrama do teclado">` +
+    L.concat(R).map(rect).join('') + rect(encL) + rect(encR) +
+    `<text x="${10 + 3 * P}" y="12" text-anchor="middle">esquerda</text><text x="${10 + 6 * P + GAP + 3 * P}" y="12" text-anchor="middle">direita</text>` +
+    lg + `</svg>`;
+}
+
+function showWanted() { $('wantName').innerHTML = 'Arquivo para esta parte: <code>' + expectedName() + '</code>'; }
+
 function renderTarget() {
+  showWanted(); drawKb();
   document.querySelectorAll('#targets button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === st.target));
   const isD = st.target === 'dongle';
   $('variant').hidden = !isD; $('bootDongle').hidden = !isD; $('bootHalf').hidden = isD;
@@ -199,10 +274,10 @@ function renderTarget() {
   updateButtons();
 }
 
-function updateButtons() {
+var updateButtons = function () {
   $('btnFlash').disabled = !(st.bytes && hasFS);
   $('btnSave').disabled = !st.bytes;
-}
+};
 
 function checkFileName() {
   const want = expectedName();
@@ -221,7 +296,10 @@ function setBytes(buf, name) {
 }
 
 $('targets').addEventListener('click', e => { if (e.target.dataset.t) { st.target = e.target.dataset.t; renderTarget(); } });
-['layout', 'display'].forEach(id => $(id).addEventListener('change', () => st.bytes && checkFileName()));
+['layout', 'display'].forEach(id => {
+  const saved = store.get('variant_' + id, null); if (saved) $(id).value = saved;
+  $(id).addEventListener('change', () => { store.set('variant_' + id, $(id).value); showWanted(); if (st.bytes) checkFileName(); });
+});
 $('file').addEventListener('change', async e => { const f = e.target.files[0]; if (f) setBytes(await f.arrayBuffer(), f.name); });
 
 $('btnRelease').addEventListener('click', async () => {
@@ -300,7 +378,46 @@ $('btnDrop').addEventListener('click', () => {
 });
 $('btnCopy').addEventListener('click', () => navigator.clipboard.writeText($('log').textContent));
 
-renderTarget(); renderLog();
+
+const STEPS = [
+  ['env',   'Antes de começar'], ['s1', 'O que gravar'], ['s2', 'Firmware'],
+  ['s3',    'Bootloader'],       ['s4', 'Gravar'],       ['s5', 'Conferir'], ['diary', 'Diário']
+];
+let cur = store.get('step', 0);
+if (!(cur >= 0 && cur < STEPS.length)) cur = 0;
+
+function goto(n) {
+  cur = Math.max(0, Math.min(STEPS.length - 1, n)); store.set('step', cur);
+  STEPS.forEach(([id], i) => $(id).classList.toggle('on', i === cur));
+  $('bar').innerHTML = STEPS.map((_, i) => `<i class="${i < cur ? 'on' : i === cur ? 'cur' : ''}"></i>`).join('');
+  $('where').textContent = `Passo ${cur + 1} de ${STEPS.length} — ${STEPS[cur][1]}`;
+  $('btnBack').style.visibility = cur === 0 ? 'hidden' : 'visible';
+  const last = cur === STEPS.length - 1;
+  $('btnNext').hidden = last; $('again').hidden = !last;
+  $('btnNext').textContent = STEPS[cur][0] === 's5' ? 'Parte gravada ✔ — continuar' : 'Próximo →';
+  updateNext(); window.scrollTo(0, 0);
+}
+function updateNext() {
+  // can't leave "Firmware" without a valid file
+  $('btnNext').disabled = STEPS[cur][0] === 's2' && !st.bytes;
+}
+const _ub = updateButtons; updateButtons = function () { _ub(); updateNext(); };
+
+$('btnBack').addEventListener('click', () => goto(cur - 1));
+$('btnNext').addEventListener('click', () => {
+  if (STEPS[cur][0] === 's5') { const d = store.get('done', {}); d[st.target] = true; store.set('done', d); renderTarget(); }
+  goto(cur + 1);
+});
+$('btnAgain').addEventListener('click', () => {
+  const d = store.get('done', {});
+  const next = ['dongle', 'left', 'right'].find(t => !d[t]) || st.target;
+  st.target = next; st.bytes = null; st.name = ''; $('file').value = '';
+  $('fwInfo').textContent = 'Nenhum arquivo carregado.';
+  renderTarget(); goto(1);
+});
+$('btnDone').parentElement.remove();
+
+renderTarget(); renderLog(); goto(cur);
 </script>
 </body>
 </html>
