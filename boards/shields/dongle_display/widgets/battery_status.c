@@ -19,6 +19,7 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 #include <zmk/usb.h>
 
 #include "battery_status.h"
+#include "side_map.h"
 
 #if IS_ENABLED(CONFIG_ZMK_DONGLE_DISPLAY_DONGLE_BATTERY)
     #define SOURCE_OFFSET 1
@@ -70,13 +71,18 @@ static char battery_source_name(uint8_t source) {
         return 'D';
     }
 #endif
-    return source - SOURCE_OFFSET == 0 ? 'L' : 'R';
+    return zmk_dongle_side_char(source - SOURCE_OFFSET);
 }
+
+static struct battery_state last_state[ZMK_SPLIT_BLE_PERIPHERAL_COUNT + SOURCE_OFFSET];
+static bool have_state[ZMK_SPLIT_BLE_PERIPHERAL_COUNT + SOURCE_OFFSET];
 
 static void set_battery_symbol(lv_obj_t *widget, struct battery_state state) {
     if (state.source >= ZMK_SPLIT_BLE_PERIPHERAL_COUNT + SOURCE_OFFSET) {
         return;
     }
+    last_state[state.source] = state;
+    have_state[state.source] = true;
     LOG_DBG("source: %d, level: %d, usb: %d", state.source, state.level, state.usb_present);
     lv_obj_t *symbol = lv_obj_get_child(widget, state.source * 2);
     lv_obj_t *label = lv_obj_get_child(widget, state.source * 2 + 1);
@@ -141,10 +147,21 @@ ZMK_SUBSCRIPTION(widget_dongle_battery_status, zmk_usb_conn_state_changed);
 #endif /* !IS_ENABLED(CONFIG_ZMK_SPLIT) || IS_ENABLED(CONFIG_ZMK_SPLIT_ROLE_CENTRAL) */
 #endif /* IS_ENABLED(CONFIG_ZMK_DONGLE_DISPLAY_DONGLE_BATTERY) */
 
+static void battery_relabel_cb(lv_timer_t *timer) {
+    struct zmk_widget_dongle_battery_status *widget = timer->user_data;
+
+    for (int i = 0; i < ZMK_SPLIT_BLE_PERIPHERAL_COUNT + SOURCE_OFFSET; i++) {
+        if (have_state[i]) {
+            set_battery_symbol(widget->obj, last_state[i]);
+        }
+    }
+}
+
 int zmk_widget_dongle_battery_status_init(struct zmk_widget_dongle_battery_status *widget, lv_obj_t *parent) {
     widget->obj = lv_obj_create(parent);
 
-    lv_obj_set_size(widget->obj, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    // Fixed size: a content-sized parent clips the label's new "L "/"R " prefix on the left.
+    lv_obj_set_size(widget->obj, 72, ZMK_SPLIT_BLE_PERIPHERAL_COUNT * 10 + SOURCE_OFFSET * 10);
     
     for (int i = 0; i < ZMK_SPLIT_BLE_PERIPHERAL_COUNT + SOURCE_OFFSET; i++) {
         lv_obj_t *image_canvas = lv_canvas_create(widget->obj);
@@ -160,6 +177,8 @@ int zmk_widget_dongle_battery_status_init(struct zmk_widget_dongle_battery_statu
     }
 
     sys_slist_append(&widgets, &widget->node);
+
+    lv_timer_create(battery_relabel_cb, 2000, widget);
 
     widget_dongle_battery_status_init();
 

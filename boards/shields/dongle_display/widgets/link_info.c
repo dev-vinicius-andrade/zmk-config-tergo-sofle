@@ -5,8 +5,7 @@
  *   page 0: link state of each half, drops since boot, time since the last drop
  *   page 1: the dongle's BLE address
  *
- * Slot 0 is shown as "L" and slot 1 as "R". Slots are assigned in pairing order,
- * so if the labels look swapped on your hardware, swap SLOT_NAMES below.
+ * Each slot is labelled with the side learned by side_map.c.
  *
  * SPDX-License-Identifier: MIT
  */
@@ -26,8 +25,8 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 #endif
 
 #include "link_info.h"
+#include "side_map.h"
 
-#define SLOT_NAMES "LR"
 #define SLOTS (ZMK_SPLIT_BLE_PERIPHERAL_COUNT < 2 ? ZMK_SPLIT_BLE_PERIPHERAL_COUNT : 2)
 #define PAGE_SECONDS 4
 #define TICK_MS 1000
@@ -56,7 +55,7 @@ static void render_links(char *text, size_t len) {
 
     for (int i = 0; i < SLOTS; i++) {
         char st[10];
-        snprintf(st, sizeof(st), "%c:%s%s", SLOT_NAMES[i],
+        snprintf(st, sizeof(st), "%c:%s%s", zmk_dongle_side_char(i),
                  zmk_split_bt_central_is_connected(i) ? "OK" : "--", i + 1 < SLOTS ? " " : "");
         strncat(state, st, sizeof(state) - strlen(state) - 1);
 
